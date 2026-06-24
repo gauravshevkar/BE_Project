@@ -82,6 +82,7 @@ const CollegeRegister = () => {
 
           <input
             name="collegeCode"
+            type='number'
             placeholder="College Code"
             onChange={handleChange}
             className="w-full border p-2"
@@ -99,6 +100,7 @@ const CollegeRegister = () => {
 
           <input
             name="contactNumber"
+            type='number'
             placeholder="Contact Number"
             onChange={handleChange}
             className="w-full border p-2"

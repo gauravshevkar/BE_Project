@@ -71,7 +71,7 @@ const CompanyRegister = () => {
 
             <div>
               <label className="block text-sm font-medium text-gray-700 mb-2">Contact Number *</label>
-              <input name="contactNumber" type="tel" required value={formData.contactNumber}
+              <input name="contactNumber" type="number" required value={formData.contactNumber}
                 onChange={(e) => setFormData({ ...formData, [e.target.name]: e.target.value })}
                 className="w-full px-4 py-3 border rounded-lg focus:ring-2 focus:ring-orange-500" />
             </div>

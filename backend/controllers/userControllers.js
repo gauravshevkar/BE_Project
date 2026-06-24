@@ -253,6 +253,9 @@ const companyLogin = async (req, res) => {
  */
 const verifyDocument = async (req, res) => {
   try {
+
+    console.log("FILE CHECK:", req.file);
+
     if (!req.file) {
       return res.status(400).json({ error: 'Document file is required' });
     }
@@ -260,7 +263,7 @@ const verifyDocument = async (req, res) => {
     const companyId = req.user.id;
 
     // Generate hash of uploaded document
-    const fileBuffer = await fs.readFile(req.file.path);
+    const fileBuffer = req.file.buffer;
     const uploadedHash = generateFileHash(fileBuffer);
 
     // Search for document with matching hash
@@ -315,8 +318,9 @@ const verifyDocument = async (req, res) => {
     await history.save();
 
     // Clean up uploaded file
-    await fs.unlink(req.file.path).catch(() => {});
-
+   if (req.file?.path) {
+  await fs.unlink(req.file.path).catch(() => {});
+}
     res.json({
       success: true,
       verification: {
@@ -359,6 +363,8 @@ const getVerificationHistory = async (req, res) => {
     res.status(500).json({ error: 'Server error fetching history' });
   }
 };
+
+
 
 module.exports = {
   // Student exports

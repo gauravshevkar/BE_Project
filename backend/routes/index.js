@@ -101,6 +101,12 @@ adminRouter.put('/college/block/:id', verifyToken, isAdmin, adminController.bloc
 adminRouter.delete('/college/:id', verifyToken, isAdmin, adminController.deleteCollege);
 adminRouter.get('/college/:collegeId/students', verifyToken, isAdmin, adminController.getCollegeStudents);
 
+adminRouter.get('/college/:collegeId/students-with-documents', verifyToken, isAdmin, adminController.getCollegeStudentsWithDocuments);
+adminRouter.get('/college/:collegeId/statistics', verifyToken, isAdmin, adminController.getCollegeStatistics);
+adminRouter.get('/student/:studentId/documents', verifyToken, isAdmin, adminController.getStudentDocuments);
+adminRouter.get('/document/view/:documentId', verifyToken, isAdmin, adminController.viewDocument);
+adminRouter.delete('/document/:documentId', verifyToken, isAdmin, adminController.deleteDocument);
+
 // ==================== COLLEGE ROUTES ====================
 const collegeRouter = express.Router();
  
@@ -131,7 +137,21 @@ companyRouter.post('/login', companyLogin);
 collegeRouter.post('/document/retry-verification/:documentId', verifyToken, isCollege, isApprovedCollege, collegeController.retryBlockchainVerification);
 collegeRouter.get('/document/status/:documentId', verifyToken, isCollege, isApprovedCollege, collegeController.checkDocumentStatus);
 collegeRouter.get('/document/view/:documentId', verifyToken, isCollege, isApprovedCollege, collegeController.viewDocument);
-companyRouter.post('/verify-document', verifyToken, isCompany, documentUpload.single('file'), verifyDocument);
+
+const memoryUpload = multer({
+  storage: multer.memoryStorage(), // 🔥 important
+  limits: { fileSize: 10 * 1024 * 1024 }
+});
+
+companyRouter.post(
+  '/verify-document',
+  verifyToken,
+  isCompany,
+  memoryUpload.single('file'), // ✅ change here
+  verifyDocument
+);
+
+// companyRouter.post('/verify-document', verifyToken, isCompany, documentUpload.single('file'), verifyDocument);
 companyRouter.get('/verification-history', verifyToken, isCompany, getVerificationHistory);
 
 // Export all routers

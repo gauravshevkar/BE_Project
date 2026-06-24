@@ -342,7 +342,7 @@ const uploadDocument = async (req, res) => {
     // CRITICAL FIX: Store on blockchain SYNCHRONOUSLY (wait for completion)
     try {
       const blockchainResult = await storeHashOnBlockchain(
-        studentId, 
+        student._id.toString(), 
         document._id.toString(), 
         sha256Hash
       );

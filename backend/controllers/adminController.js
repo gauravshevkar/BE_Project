@@ -1,6 +1,6 @@
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
-const { Admin, College, Student } = require('../models');
+const { Admin, College, Student,Document } = require('../models');
 
 /**
  * Admin Login
@@ -317,6 +317,284 @@ const getDashboardStats = async (req, res) => {
   }
 };
 
+/**
+ * Get All Students with Document Status for a College
+ */
+const getCollegeStudentsWithDocuments = async (req, res) => {
+  try {
+    const { collegeId } = req.params;
+    const { page = 1, limit = 20, search = '' } = req.query;
+
+    // Verify college exists
+    const college = await College.findById(collegeId);
+    if (!college) {
+      return res.status(404).json({ error: 'College not found' });
+    }
+
+    // Build filter
+    const filter = { collegeId };
+    if (search) {
+      filter.$or = [
+        { studentName: { $regex: search, $options: 'i' } },
+        { grNumber: { $regex: search, $options: 'i' } },
+        { email: { $regex: search, $options: 'i' } }
+      ];
+    }
+
+    const skip = (parseInt(page) - 1) * parseInt(limit);
+
+    // Get students
+    const students = await Student.find(filter)
+      .select('-password')
+      .sort({ createdAt: -1 })
+      .skip(skip)
+      .limit(parseInt(limit));
+
+    // Get document stats for each student
+    const studentsWithDocs = await Promise.all(
+      students.map(async (student) => {
+        const totalDocs = await Document.countDocuments({ 
+          studentId: student._id,
+          status: { $ne: 'removed' }
+        });
+        
+        const verifiedDocs = await Document.countDocuments({ 
+          studentId: student._id,
+          status: 'verified'
+        });
+        
+        const pendingDocs = await Document.countDocuments({ 
+          studentId: student._id,
+          status: 'uploaded'
+        });
+
+        return {
+          ...student.toObject(),
+          documentStats: {
+            total: totalDocs,
+            verified: verifiedDocs,
+            pending: pendingDocs
+          }
+        };
+      })
+    );
+
+    const total = await Student.countDocuments(filter);
+
+    res.json({
+      success: true,
+      college: {
+        id: college._id,
+        name: college.collegeName,
+        code: college.collegeCode
+      },
+      students: studentsWithDocs,
+      pagination: {
+        total,
+        page: parseInt(page),
+        limit: parseInt(limit),
+        pages: Math.ceil(total / parseInt(limit))
+      }
+    });
+  } catch (error) {
+    console.error('Get college students with documents error:', error);
+    res.status(500).json({ error: 'Server error fetching students' });
+  }
+};
+
+/**
+ * Get Student Documents for Admin
+ */
+const getStudentDocuments = async (req, res) => {
+  try {
+    const { studentId } = req.params;
+
+    // Verify student exists
+    const student = await Student.findById(studentId).populate('collegeId', 'collegeName collegeCode');
+    if (!student) {
+      return res.status(404).json({ error: 'Student not found' });
+    }
+
+    // Get all documents for this student
+    const documents = await Document.find({ 
+      studentId,
+      status: { $ne: 'removed' }
+    })
+    .populate('collegeId', 'collegeName collegeCode')
+    .sort({ uploadedAt: -1 });
+
+    res.json({
+      success: true,
+      student: {
+        id: student._id,
+        name: student.studentName,
+        grNumber: student.grNumber,
+        email: student.email,
+        college: student.collegeId
+      },
+      documents
+    });
+  } catch (error) {
+    console.error('Get student documents error:', error);
+    res.status(500).json({ error: 'Server error fetching documents' });
+  }
+};
+
+/**
+ * View Document (Admin)
+ */
+const viewDocument = async (req, res) => {
+  try {
+    const { documentId } = req.params;
+
+    const document = await Document.findById(documentId);
+    if (!document) {
+      return res.status(404).json({ error: 'Document not found' });
+    }
+
+    const pathModule = require('path');
+    const fsSync = require('fs');
+    
+    if (!fsSync.existsSync(document.filePath)) {
+      return res.status(404).json({ error: 'File not found on server' });
+    }
+
+    const fileName = document.fileName || pathModule.basename(document.filePath);
+    const fileExtension = pathModule.extname(fileName).toLowerCase();
+    
+    const contentTypes = {
+      '.pdf': 'application/pdf',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+      '.png': 'image/png',
+      '.doc': 'application/msword',
+      '.docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+    };
+    
+    const contentType = contentTypes[fileExtension] || 'application/octet-stream';
+    
+    res.setHeader('Content-Type', contentType);
+    res.setHeader('Content-Disposition', `inline; filename="${fileName}"`);
+    
+    res.sendFile(pathModule.resolve(document.filePath));
+  } catch (error) {
+    console.error('View document error:', error);
+    res.status(500).json({ error: 'Server error viewing document' });
+  }
+};
+
+/**
+ * Delete Document (Admin)
+ */
+const deleteDocument = async (req, res) => {
+  try {
+    const { documentId } = req.params;
+
+    const document = await Document.findById(documentId);
+    if (!document) {
+      return res.status(404).json({ error: 'Document not found' });
+    }
+
+    // Mark as removed
+    document.status = 'removed';
+    await document.save();
+
+    // Delete physical file
+    const fs = require('fs').promises;
+    await fs.unlink(document.filePath).catch(() => {});
+
+    res.json({
+      success: true,
+      message: 'Document deleted successfully'
+    });
+  } catch (error) {
+    console.error('Delete document error:', error);
+    res.status(500).json({ error: 'Server error deleting document' });
+  }
+};
+
+/**
+ * Get College Statistics (Enhanced)
+ */
+const getCollegeStatistics = async (req, res) => {
+  try {
+    const { collegeId } = req.params;
+
+    // Verify college exists
+    const college = await College.findById(collegeId);
+    if (!college) {
+      return res.status(404).json({ error: 'College not found' });
+    }
+
+    // Total students
+    const totalStudents = await Student.countDocuments({ collegeId });
+
+    // Students with at least one document
+    const studentsWithDocs = await Document.distinct('studentId', { 
+      collegeId,
+      status: { $ne: 'removed' }
+    });
+
+    // Total documents
+    const totalDocuments = await Document.countDocuments({ 
+      collegeId,
+      status: { $ne: 'removed' }
+    });
+
+    // Verified documents
+    const verifiedDocuments = await Document.countDocuments({ 
+      collegeId,
+      status: 'verified'
+    });
+
+    // Pending documents
+    const pendingDocuments = await Document.countDocuments({ 
+      collegeId,
+      status: 'uploaded'
+    });
+
+    // Documents by type
+    const documentsByType = await Document.aggregate([
+      { 
+        $match: { 
+          collegeId: college._id,
+          status: { $ne: 'removed' }
+        } 
+      },
+      { 
+        $group: { 
+          _id: '$documentType', 
+          count: { $sum: 1 } 
+        } 
+      }
+    ]);
+
+    res.json({
+      success: true,
+      college: {
+        id: college._id,
+        name: college.collegeName,
+        code: college.collegeCode
+      },
+      statistics: {
+        totalStudents,
+        studentsWithDocuments: studentsWithDocs.length,
+        studentsWithoutDocuments: totalStudents - studentsWithDocs.length,
+        totalDocuments,
+        verifiedDocuments,
+        pendingDocuments,
+        documentsByType: documentsByType.map(d => ({
+          type: d._id,
+          count: d.count
+        }))
+      }
+    });
+  } catch (error) {
+    console.error('Get college statistics error:', error);
+    res.status(500).json({ error: 'Server error fetching statistics' });
+  }
+};
+
 module.exports = {
   login,
   getColleges,
@@ -325,5 +603,10 @@ module.exports = {
   blockCollege,
   deleteCollege,
   getCollegeStudents,
-  getDashboardStats
+  getDashboardStats,
+  getCollegeStudentsWithDocuments,
+  getStudentDocuments,
+  viewDocument,
+  deleteDocument,
+  getCollegeStatistics
 };

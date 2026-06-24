@@ -46,7 +46,13 @@ export const adminAPI = {
   approveCollege: (id) => api.put(`/admin/college/approve/${id}`),
   blockCollege: (id) => api.put(`/admin/college/block/${id}`),
   deleteCollege: (id) => api.delete(`/admin/college/${id}`),
-  getCollegeStudents: (collegeId, params) => api.get(`/admin/college/${collegeId}/students`, { params })
+  getCollegeStudents: (collegeId, params) => api.get(`/admin/college/${collegeId}/students`, { params }),
+  
+  getCollegeStudentsWithDocuments: (collegeId, params) => api.get(`/admin/college/${collegeId}/students-with-documents`, { params }),
+  getCollegeStatistics: (collegeId) => api.get(`/admin/college/${collegeId}/statistics`),
+  getStudentDocuments: (studentId) => api.get(`/admin/student/${studentId}/documents`),
+  viewDocument: (documentId) => api.get(`/admin/document/view/${documentId}`),
+  deleteDocument: (documentId) => api.delete(`/admin/document/${documentId}`)
 };
 
 // ============ COLLEGE API ============
